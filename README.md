@@ -13,3 +13,22 @@ Requires Go 1.27.3 or later.
 ```sh
 go test ./...
 ```
+
+## Try the route planner
+
+```sh
+go run ./cmd/beatbound -input examples/weekend.json
+```
+
+This example uses fictional lineups and estimated transfers. The Saturday
+afternoon show wins because it matches more preferences. The Friday after-hours
+set and Saturday afternoon set cannot both fit: after an eight-hour rest, there
+isn't time to get back to Philadelphia.
+
+Edit the JSON to supply your own events and door-to-door transfer estimates.
+Use `-json` for a machine-readable plan. Event times require RFC3339 timestamps
+with offsets. Favorite artists count twice; each matching genre and venue counts
+once. The solver prioritizes the total match score, then shorter buffered travel.
+It conservatively reserves uninterrupted rest after every show and a buffer on
+each transfer leg, including the return journey. It assumes transfers can depart
+whenever needed; check actual timetables separately.

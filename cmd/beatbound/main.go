@@ -1,0 +1,94 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/nchebili/beatbound/internal/radar"
+)
+
+func readInput(path string) (radar.Input, error) {
+	var input radar.Input
+	f, err := os.Open(path)
+	if err != nil {
+		return input, err
+	}
+	defer f.Close()
+
+	const maxBytes = 4 << 20
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return input, err
+	}
+	if len(data) > maxBytes {
+		return input, fmt.Errorf("input exceeds 4 MiB")
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return input, fmt.Errorf("read trip JSON: %w", err)
+	}
+	return input, input.Validate()
+}
+
+func run(args []string, out, errOut io.Writer) error {
+	flags := flag.NewFlagSet("beatbound", flag.ContinueOnError)
+	flags.SetOutput(errOut)
+	inputPath := flags.String("input", "", "trip, events and transfer durations as JSON")
+	jsonOut := flags.Bool("json", false, "print the selected plan as JSON")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *inputPath == "" || flags.NArg() > 0 {
+		flags.Usage()
+		return fmt.Errorf("provide -input")
+	}
+	input, err := readInput(*inputPath)
+	if err != nil {
+		return err
+	}
+	plan, err := radar.Optimize(input)
+	if err != nil {
+		return err
+	}
+	if *jsonOut {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(plan)
+	}
+	fmt.Fprintf(out, "%s → %s | %d matched points · %d shows · %d min travel\n", input.Trip.Origin, input.Trip.Destination, plan.Score, len(plan.Stops), plan.TravelMinutes)
+	fmt.Fprintf(out, "Rest: %d min after each show | Transfer buffer: %d min per leg\n", input.Trip.RestMinutes, input.Trip.Buffer)
+	fmt.Fprintln(out, "Travel durations are estimates from the supplied input, not verified schedules.")
+	for _, stop := range plan.Stops {
+		printJourney(out, stop.Inbound)
+		e := stop.Event
+		fmt.Fprintf(out, "  %s – %s | %s @ %s, %s (+%d)\n",
+			e.Start.Format("Jan 2 15:04 -07:00"), e.End.Format("Jan 2 15:04 -07:00"),
+			e.Name, e.Venue, e.City, stop.Score)
+		if e.Source != "" {
+			fmt.Fprintf(out, "    Source: %s\n", e.Source)
+		}
+	}
+	printJourney(out, plan.Return)
+	if len(plan.Stops) == 0 {
+		fmt.Fprintln(out, "No matching shows fit the trip constraints.")
+	}
+	return nil
+}
+
+func printJourney(out io.Writer, journey radar.Journey) {
+	for _, leg := range journey.Legs {
+		fmt.Fprintf(out, "  Transfer: %s → %s (%s, %d min)\n", leg.From, leg.To, leg.Mode, leg.Minutes)
+	}
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		if err == flag.ErrHelp {
+			return
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
