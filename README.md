@@ -32,3 +32,17 @@ once. The solver prioritizes the total match score, then shorter buffered travel
 It conservatively reserves uninterrupted rest after every show and a buffer on
 each transfer leg, including the return journey. It assumes transfers can depart
 whenever needed; check actual timetables separately.
+
+## Run through Mecatl (offline)
+
+```sh
+go run ./cmd/beatbound -input examples/weekend.json -agent
+```
+
+This executes the actual Mecatl engine with its scripted mock model provider.
+You will see the `FindEvents` and `PlanRoute` tool calls and results on stderr.
+The itinerary comes from the Go route tool, not the scripted assistant text.
+No model API key is required; this mode demonstrates tool orchestration, not
+natural-language reasoning. The agent only receives the supplied input and has
+no shell, network, or booking tools. Session persistence and export approval
+are still in progress.

@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"time"
 
+	"github.com/nchebili/beatbound/internal/harness"
 	"github.com/nchebili/beatbound/internal/radar"
 )
 
@@ -36,6 +39,7 @@ func run(args []string, out, errOut io.Writer) error {
 	flags := flag.NewFlagSet("beatbound", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	inputPath := flags.String("input", "", "trip, events and transfer durations as JSON")
+	agentMode := flags.Bool("agent", false, "run the real Mecatl engine with scripted offline model turns")
 	jsonOut := flags.Bool("json", false, "print the selected plan as JSON")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -48,9 +52,23 @@ func run(args []string, out, errOut io.Writer) error {
 	if err != nil {
 		return err
 	}
-	plan, err := radar.Optimize(input)
-	if err != nil {
-		return err
+	var plan radar.Plan
+	if *agentMode {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		report, err := harness.Offline(ctx, input)
+		for _, line := range report.Trace {
+			fmt.Fprintln(errOut, "Mecatl:", line)
+		}
+		if err != nil {
+			return err
+		}
+		plan = report.Plan
+	} else {
+		plan, err = radar.Optimize(input)
+		if err != nil {
+			return err
+		}
 	}
 	if *jsonOut {
 		enc := json.NewEncoder(out)
