@@ -1,4 +1,4 @@
-# Settrail
+# Beatbound
 
 A house music event radar for planning weekends and trips around shows. The idea is to find events that match your taste, then figure out which combination of cities and shows is actually feasible.
 

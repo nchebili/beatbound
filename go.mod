@@ -1,3 +1,3 @@
-module github.com/nchebili/settrail
+module github.com/nchebili/beatbound
 
 go 1.27.5
