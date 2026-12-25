@@ -40,6 +40,7 @@ func run(args []string, out, errOut io.Writer) error {
 	flags.SetOutput(errOut)
 	inputPath := flags.String("input", "", "trip, events and transfer durations as JSON")
 	agentMode := flags.Bool("agent", false, "run the real Mecatl engine with scripted offline model turns")
+	sessionDir := flags.String("session-dir", "", "persist and resume an offline agent session in this private local directory")
 	jsonOut := flags.Bool("json", false, "print the selected plan as JSON")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -53,10 +54,16 @@ func run(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	var plan radar.Plan
-	if *agentMode {
+	if *agentMode || *sessionDir != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		report, err := harness.Offline(ctx, input)
+		var report harness.Report
+		var err error
+		if *sessionDir != "" {
+			report, err = harness.Persistent(ctx, input, *sessionDir)
+		} else {
+			report, err = harness.Offline(ctx, input)
+		}
 		for _, line := range report.Trace {
 			fmt.Fprintln(errOut, "Mecatl:", line)
 		}
@@ -64,6 +71,12 @@ func run(args []string, out, errOut io.Writer) error {
 			return err
 		}
 		plan = report.Plan
+		if report.Previous != nil {
+			fmt.Fprintln(errOut, "Resumed saved session:")
+			for _, change := range radar.DescribeChanges(*report.Previous, plan, input.Events) {
+				fmt.Fprintln(errOut, " ", change)
+			}
+		}
 	} else {
 		plan, err = radar.Optimize(input)
 		if err != nil {
