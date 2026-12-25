@@ -7,14 +7,15 @@ import (
 )
 
 type Event struct {
-	ID     string    `json:"id"`
-	Name   string    `json:"name"`
-	City   string    `json:"city"`
-	Venue  string    `json:"venue"`
-	Start  time.Time `json:"start"`
-	End    time.Time `json:"end"`
-	Genres []string  `json:"genres"`
-	Source string    `json:"source,omitempty"`
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	City    string    `json:"city"`
+	Venue   string    `json:"venue"`
+	Start   time.Time `json:"start"`
+	End     time.Time `json:"end"`
+	Genres  []string  `json:"genres"`
+	Artists []string  `json:"artists,omitempty"`
+	Source  string    `json:"source,omitempty"`
 }
 
 // A transfer represents an available option supplied by the traveler or a
@@ -32,8 +33,11 @@ type Trip struct {
 	Start       time.Time `json:"start"`
 	End         time.Time `json:"end"`
 	Genres      []string  `json:"genres"`
+	Artists     []string  `json:"artists,omitempty"`
+	Venues      []string  `json:"venues,omitempty"`
 	MaxShows    int       `json:"maxShows"`
 	Buffer      int       `json:"bufferMinutes"`
+	RestMinutes int       `json:"restMinutes"`
 }
 
 type Input struct {
@@ -47,8 +51,8 @@ func (input Input) Validate() error {
 	if strings.TrimSpace(t.Origin) == "" || strings.TrimSpace(t.Destination) == "" || t.Start.IsZero() || !t.End.After(t.Start) {
 		return fmt.Errorf("trip requires origin, destination and a valid time range")
 	}
-	if t.MaxShows < 1 || t.MaxShows > 20 || t.Buffer < 0 || t.Buffer > 24*60 {
-		return fmt.Errorf("maxShows must be 1–20 and buffer must be 0–1440 minutes")
+	if t.MaxShows < 1 || t.MaxShows > 20 || t.Buffer < 0 || t.Buffer > 24*60 || t.RestMinutes < 0 || t.RestMinutes > 24*60 {
+		return fmt.Errorf("maxShows must be 1–20; buffer and rest must be 0–1440 minutes")
 	}
 	if len(input.Events) > 500 || len(input.Transfers) > 1000 {
 		return fmt.Errorf("too many events or transfers")
