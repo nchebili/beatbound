@@ -44,7 +44,7 @@ You will see the `FindEvents` and `PlanRoute` tool calls and results on stderr.
 The itinerary comes from the Go route tool, not the scripted assistant text.
 No model API key is required; this mode demonstrates tool orchestration, not
 natural-language reasoning. The agent only receives the supplied input and has
-no shell, network, or booking tools. Export approval is still in progress.
+no shell, network, or booking tools. Export is a separate permission-gated tool; see below.
 
 ## Refresh a saved session
 
@@ -65,3 +65,17 @@ are plaintext, stored locally in an owner-only directory; keep them out of
 Git. Only completed turns are reopened. If a process stops mid-turn, the
 tool refuses to replay the incomplete session; retain the logs and start
 in a new directory. No background monitoring yet.
+
+## Export a proposed itinerary
+
+```sh
+go run ./cmd/beatbound -input examples/weekend-refreshed.json -session-dir data/weekend -export weekend.ics
+```
+
+The actual Mecatl permission policy pauses before `ExportItinerary` runs.
+The CLI prints the selected events and the exact local destination, and
+accepts only an explicit yes. Declining or closing input creates no file.
+An approved export writes a new owner-only iCalendar file with UTC event
+times, escaped text, and stable event IDs. An existing file is never
+overwritten. Travel legs are estimates and are intentionally not exported
+as confirmed scheduled connections. Nothing is written to a live calendar.

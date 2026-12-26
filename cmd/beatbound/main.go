@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/nchebili/beatbound/internal/harness"
@@ -36,11 +38,16 @@ func readInput(path string) (radar.Input, error) {
 }
 
 func run(args []string, out, errOut io.Writer) error {
+	return runWithInput(args, strings.NewReader(""), out, errOut)
+}
+
+func runWithInput(args []string, in io.Reader, out, errOut io.Writer) error {
 	flags := flag.NewFlagSet("beatbound", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	inputPath := flags.String("input", "", "trip, events and transfer durations as JSON")
 	agentMode := flags.Bool("agent", false, "run the real Mecatl engine with scripted offline model turns")
 	sessionDir := flags.String("session-dir", "", "persist and resume an offline agent session in this private local directory")
+	exportPath := flags.String("export", "", "request approval to export the selected itinerary to a new local .ics file")
 	jsonOut := flags.Bool("json", false, "print the selected plan as JSON")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -54,21 +61,40 @@ func run(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	var plan radar.Plan
-	if *agentMode || *sessionDir != "" {
+	if *agentMode || *sessionDir != "" || *exportPath != "" {
+		var export *harness.ExportOptions
+		if *exportPath != "" {
+			export = &harness.ExportOptions{Path: *exportPath, Approve: func(plan radar.Plan, path string) bool {
+				fmt.Fprintln(errOut, "Mecatl requests permission: export itinerary to", path)
+				for _, stop := range plan.Stops {
+					fmt.Fprintf(errOut, "  %s — %s (%s)\n", stop.Event.Start.Format(time.RFC3339), stop.Event.Name, stop.Event.City)
+				}
+				fmt.Fprint(errOut, "Write this new local calendar file? [y/N] ")
+				answer, _ := bufio.NewReader(in).ReadString('\n')
+				return strings.EqualFold(strings.TrimSpace(answer), "y") || strings.EqualFold(strings.TrimSpace(answer), "yes")
+			}}
+		}
+
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		var report harness.Report
 		var err error
 		if *sessionDir != "" {
-			report, err = harness.Persistent(ctx, input, *sessionDir)
+			report, err = harness.PersistentWithExport(ctx, input, *sessionDir, export)
 		} else {
-			report, err = harness.Offline(ctx, input)
+			report, err = harness.OfflineWithExport(ctx, input, export)
 		}
 		for _, line := range report.Trace {
 			fmt.Fprintln(errOut, "Mecatl:", line)
 		}
 		if err != nil {
 			return err
+		}
+		if report.Exported {
+			fmt.Fprintln(errOut, "Exported itinerary to", *exportPath)
+		}
+		if report.ExportDenied {
+			fmt.Fprintln(errOut, "Export declined; nothing was written.")
 		}
 		plan = report.Plan
 		if report.Previous != nil {
@@ -115,7 +141,7 @@ func printJourney(out io.Writer, journey radar.Journey) {
 }
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	if err := runWithInput(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 		if err == flag.ErrHelp {
 			return
 		}

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -72,5 +74,47 @@ func TestPersistAndRefresh(t *testing.T) {
 		if !strings.Contains(stderr.String(), text) {
 			t.Fatalf("missing %q: %s", text, stderr.String())
 		}
+	}
+}
+
+func TestExportRequiresApproval(t *testing.T) {
+	dir := t.TempDir()
+	sessionDir := filepath.Join(dir, "session")
+	path := filepath.Join(dir, "route.ics")
+	args := []string{"-input", "../../examples/weekend.json", "-session-dir", sessionDir, "-export", path}
+	var out, stderr bytes.Buffer
+	if err := runWithInput(args, strings.NewReader("no\n"), &out, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("denied call wrote a file: %v", err)
+	}
+	if !strings.Contains(stderr.String(), "approval requested for ExportItinerary") || !strings.Contains(stderr.String(), "Export declined") {
+		t.Fatalf("unexpected denial trace: %s", stderr.String())
+	}
+	out.Reset()
+	stderr.Reset()
+	args[1] = "../../examples/weekend-refreshed.json"
+	if err := runWithInput(args, strings.NewReader("yes\n"), &out, &stderr); err != nil {
+		t.Fatalf("%v: %s", err, stderr.String())
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), "DTSTART:20270206T040000Z\r\n") || strings.Count(string(content), "BEGIN:VEVENT\r\n") != 2 {
+		t.Fatalf("unexpected export: %s", content)
+	}
+	if !strings.Contains(stderr.String(), "approval requested for ExportItinerary") || !strings.Contains(stderr.String(), "Resumed saved session") {
+		t.Fatalf("unexpected approval trace: %s", stderr.String())
+	}
+	out.Reset()
+	stderr.Reset()
+	if err := runWithInput(args, strings.NewReader("yes\n"), &out, &stderr); err == nil {
+		t.Fatal("expected existing file rejection")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(content, after) {
+		t.Fatal("existing file was modified")
 	}
 }

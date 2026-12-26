@@ -20,6 +20,10 @@ import (
 // Persistent opens one local planning session per directory. Only a completed
 // turn is eligible for re-opening; interrupted operations are never replayed.
 func Persistent(ctx context.Context, input radar.Input, dir string) (Report, error) {
+	return PersistentWithExport(ctx, input, dir, nil)
+}
+
+func PersistentWithExport(ctx context.Context, input radar.Input, dir string, export *ExportOptions) (Report, error) {
 	var report Report
 	if err := input.Validate(); err != nil {
 		return report, err
@@ -63,7 +67,7 @@ func Persistent(ctx context.Context, input radar.Input, dir string) (Report, err
 			return report, fmt.Errorf("session did not finish cleanly; preserve the log and use a new directory: %w", err)
 		}
 	}
-	return offline(ctx, input, store, store, sess)
+	return offline(ctx, input, store, store, sess, export)
 }
 
 func lastPlan(sess *session.Session) *radar.Plan {
