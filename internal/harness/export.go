@@ -99,7 +99,11 @@ func writeICS(path string, plan radar.Plan, now time.Time) error {
 		line("DTEND:" + format(e.End))
 		line("SUMMARY:" + escapeICS(e.Name))
 		line("LOCATION:" + escapeICS(strings.Trim(e.Venue+", "+e.City, ", ")))
-		line("DESCRIPTION:" + escapeICS("Proposed event; verify venue, timing and tickets. Source: "+e.Source))
+		description := "Proposed event; verify venue, timing and tickets. Source: " + e.Source
+		if e.EndEstimated {
+			description += ". End time is estimated."
+		}
+		line("DESCRIPTION:" + escapeICS(description))
 		line("END:VEVENT")
 	}
 	line("END:VCALENDAR")

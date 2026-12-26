@@ -7,15 +7,16 @@ import (
 )
 
 type Event struct {
-	ID      string    `json:"id"`
-	Name    string    `json:"name"`
-	City    string    `json:"city"`
-	Venue   string    `json:"venue"`
-	Start   time.Time `json:"start"`
-	End     time.Time `json:"end"`
-	Genres  []string  `json:"genres"`
-	Artists []string  `json:"artists,omitempty"`
-	Source  string    `json:"source,omitempty"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	City         string    `json:"city"`
+	Venue        string    `json:"venue"`
+	Start        time.Time `json:"start"`
+	End          time.Time `json:"end"`
+	EndEstimated bool      `json:"endEstimated,omitempty"`
+	Genres       []string  `json:"genres"`
+	Artists      []string  `json:"artists,omitempty"`
+	Source       string    `json:"source,omitempty"`
 }
 
 // A transfer represents an available option supplied by the traveler or a

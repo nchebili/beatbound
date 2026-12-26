@@ -96,7 +96,11 @@ func planAndPrint(ctx context.Context, input radar.Input, agentMode bool, sessio
 			export = &harness.ExportOptions{Path: exportPath, Approve: func(plan radar.Plan, path string) bool {
 				fmt.Fprintln(errOut, "Mecatl requests permission: export itinerary to", path)
 				for _, stop := range plan.Stops {
-					fmt.Fprintf(errOut, "  %s — %s (%s)\n", stop.Event.Start.Format(time.RFC3339), stop.Event.Name, stop.Event.City)
+					note := ""
+					if stop.Event.EndEstimated {
+						note = " [estimated end]"
+					}
+					fmt.Fprintf(errOut, "  %s – %s — %s (%s)%s\n", stop.Event.Start.Format(time.RFC3339), stop.Event.End.Format(time.RFC3339), stop.Event.Name, stop.Event.City, note)
 				}
 				fmt.Fprint(errOut, "Write this new local calendar file? [y/N] ")
 				answer, _ := bufio.NewReader(in).ReadString('\n')
@@ -152,6 +156,9 @@ func planAndPrint(ctx context.Context, input radar.Input, agentMode bool, sessio
 		fmt.Fprintf(out, "  %s – %s | %s @ %s, %s (+%d)\n",
 			e.Start.Format("Jan 2 15:04 -07:00"), e.End.Format("Jan 2 15:04 -07:00"),
 			e.Name, e.Venue, e.City, stop.Score)
+		if e.EndEstimated {
+			fmt.Fprintln(out, "    Estimated end time; verify before traveling.")
+		}
 		if e.Source != "" {
 			fmt.Fprintf(out, "    Source: %s\n", e.Source)
 		}

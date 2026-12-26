@@ -112,3 +112,37 @@ An approved export writes a new owner-only iCalendar file with UTC event
 times, escaped text, and stable event IDs. An existing file is never
 overwritten. Travel legs are estimates and are intentionally not exported
 as confirmed scheduled connections. Nothing is written to a live calendar.
+
+## Optional: discover events with Ticketmaster
+
+The separate discovery command can refresh a catalog using your own
+[Ticketmaster Discovery API key](https://developer.ticketmaster.com/products-and-docs/apis/discovery-manual/v2/).
+It queries official event metadata, not ticket availability or venue schedules.
+The normal offline demo has no dependency on this API.
+
+Create your own trip JSON with an empty `events` array, date window, preference
+tags, and estimated door-to-door transfers. See the example input for the schema.
+Keep it in the ignored `data/` directory. With `TICKETMASTER_API_KEY` already
+set in your local shell:
+
+```sh
+go run ./cmd/beatbound-discover -input data/trip.json \
+  -cities 'Philadelphia,New York' -keyword house -estimate-duration 6h \
+  > data/events.next.json && mv data/events.next.json data/events.json
+```
+
+Feed `data/events.json` to the local watcher. Run the discovery command again
+using the current catalog as input for another refresh. A successful response
+replaces all previous Ticketmaster rows while preserving manually entered
+events and route settings; errors produce no plan data, so the existing
+catalog stays in place. Use the same city set and query for repeated checks.
+
+The importer covers US cities only and keeps the API's genre and attraction
+names. A keyword match is not a genre label. For broad results, consider adding
+`Dance/Electronic` to your genre preferences alongside your favorite subgenres.
+Many club listings do not publish end times. Without
+`-estimate-duration` the importer skips them; with it, estimated ends are
+explicitly labeled in both plans and exports. Always confirm times and tickets
+with the venue. Listings with unknown start times, unsupported statuses, or
+ambiguous venues are skipped. This adapter is tested against mocked official
+response shapes; live use requires your own key and has not been tested here.

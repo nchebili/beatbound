@@ -62,7 +62,7 @@ func DescribeChanges(previous, current Plan, events []Event) []string {
 // Treat an absent optional list and an empty one as the same metadata.
 func sameEvent(a, b Event) bool {
 	return a.ID == b.ID && a.Name == b.Name && a.City == b.City &&
-		a.Venue == b.Venue && a.Source == b.Source &&
+		a.Venue == b.Venue && a.Source == b.Source && a.EndEstimated == b.EndEstimated &&
 		a.Start.Equal(b.Start) && a.End.Equal(b.End) &&
 		slices.Equal(a.Genres, b.Genres) && slices.Equal(a.Artists, b.Artists)
 }
