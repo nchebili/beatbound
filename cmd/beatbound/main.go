@@ -8,29 +8,35 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nchebili/beatbound/internal/harness"
 	"github.com/nchebili/beatbound/internal/radar"
 )
 
-func readInput(path string) (radar.Input, error) {
-	var input radar.Input
+func readInputBytes(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return input, err
+		return nil, err
 	}
 	defer f.Close()
 
 	const maxBytes = 4 << 20
 	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 	if err != nil {
-		return input, err
+		return nil, err
 	}
 	if len(data) > maxBytes {
-		return input, fmt.Errorf("input exceeds 4 MiB")
+		return nil, fmt.Errorf("input exceeds 4 MiB")
 	}
+	return data, nil
+}
+
+func parseInput(data []byte) (radar.Input, error) {
+	var input radar.Input
 	if err := json.Unmarshal(data, &input); err != nil {
 		return input, fmt.Errorf("read trip JSON: %w", err)
 	}
@@ -42,6 +48,10 @@ func run(args []string, out, errOut io.Writer) error {
 }
 
 func runWithInput(args []string, in io.Reader, out, errOut io.Writer) error {
+	return runContext(context.Background(), args, in, out, errOut)
+}
+
+func runContext(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer) error {
 	flags := flag.NewFlagSet("beatbound", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	inputPath := flags.String("input", "", "trip, events and transfer durations as JSON")
@@ -49,6 +59,7 @@ func runWithInput(args []string, in io.Reader, out, errOut io.Writer) error {
 	sessionDir := flags.String("session-dir", "", "persist and resume an offline agent session in this private local directory")
 	exportPath := flags.String("export", "", "request approval to export the selected itinerary to a new local .ics file")
 	jsonOut := flags.Bool("json", false, "print the selected plan as JSON")
+	watch := flags.Duration("watch", 0, "refresh when the local input changes (e.g. 30s; requires -session-dir)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -56,15 +67,33 @@ func runWithInput(args []string, in io.Reader, out, errOut io.Writer) error {
 		flags.Usage()
 		return fmt.Errorf("provide -input")
 	}
-	input, err := readInput(*inputPath)
+	if *watch != 0 {
+		if *watch < time.Second || *sessionDir == "" || *exportPath != "" || *jsonOut {
+			return fmt.Errorf("-watch requires an interval of at least 1s, -session-dir, and no -export or -json")
+		}
+		fmt.Fprintln(errOut, "Watching local input for changes; press Ctrl-C to stop.")
+		return watchInput(ctx, *inputPath, *watch, errOut, func(input radar.Input) error {
+			return planAndPrint(ctx, input, true, *sessionDir, "", false, in, out, errOut)
+		})
+	}
+	data, err := readInputBytes(*inputPath)
 	if err != nil {
 		return err
 	}
+	input, err := parseInput(data)
+	if err != nil {
+		return err
+	}
+	return planAndPrint(ctx, input, *agentMode, *sessionDir, *exportPath, *jsonOut, in, out, errOut)
+}
+
+func planAndPrint(ctx context.Context, input radar.Input, agentMode bool, sessionDir, exportPath string, jsonOut bool, in io.Reader, out, errOut io.Writer) error {
 	var plan radar.Plan
-	if *agentMode || *sessionDir != "" || *exportPath != "" {
+	var err error
+	if agentMode || sessionDir != "" || exportPath != "" {
 		var export *harness.ExportOptions
-		if *exportPath != "" {
-			export = &harness.ExportOptions{Path: *exportPath, Approve: func(plan radar.Plan, path string) bool {
+		if exportPath != "" {
+			export = &harness.ExportOptions{Path: exportPath, Approve: func(plan radar.Plan, path string) bool {
 				fmt.Fprintln(errOut, "Mecatl requests permission: export itinerary to", path)
 				for _, stop := range plan.Stops {
 					fmt.Fprintf(errOut, "  %s — %s (%s)\n", stop.Event.Start.Format(time.RFC3339), stop.Event.Name, stop.Event.City)
@@ -75,12 +104,12 @@ func runWithInput(args []string, in io.Reader, out, errOut io.Writer) error {
 			}}
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		var report harness.Report
 		var err error
-		if *sessionDir != "" {
-			report, err = harness.PersistentWithExport(ctx, input, *sessionDir, export)
+		if sessionDir != "" {
+			report, err = harness.PersistentWithExport(ctx, input, sessionDir, export)
 		} else {
 			report, err = harness.OfflineWithExport(ctx, input, export)
 		}
@@ -91,7 +120,7 @@ func runWithInput(args []string, in io.Reader, out, errOut io.Writer) error {
 			return err
 		}
 		if report.Exported {
-			fmt.Fprintln(errOut, "Exported itinerary to", *exportPath)
+			fmt.Fprintln(errOut, "Exported itinerary to", exportPath)
 		}
 		if report.ExportDenied {
 			fmt.Fprintln(errOut, "Export declined; nothing was written.")
@@ -109,7 +138,7 @@ func runWithInput(args []string, in io.Reader, out, errOut io.Writer) error {
 			return err
 		}
 	}
-	if *jsonOut {
+	if jsonOut {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(plan)
@@ -141,7 +170,9 @@ func printJourney(out io.Writer, journey radar.Journey) {
 }
 
 func main() {
-	if err := runWithInput(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := runContext(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 		if err == flag.ErrHelp {
 			return
 		}

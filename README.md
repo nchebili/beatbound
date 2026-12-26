@@ -64,7 +64,28 @@ Use a separate directory for each trip. Session history and tool audit logs
 are plaintext, stored locally in an owner-only directory; keep them out of
 Git. Only completed turns are reopened. If a process stops mid-turn, the
 tool refuses to replay the incomplete session; retain the logs and start
-in a new directory. No background monitoring yet.
+in a new directory.
+
+## Watch a local event catalog
+
+```sh
+mkdir -p data
+cp examples/weekend.json data/events.json
+go run ./cmd/beatbound -input data/events.json -session-dir data/watch -watch 10s
+```
+
+In another terminal, replace the input with the refreshed fixture:
+
+```sh
+cp examples/weekend-refreshed.json data/events.json
+```
+
+The watcher detects changed files, runs another real Mecatl turn and prints the
+revised itinerary and differences. An unchanged catalog does not create more
+turns. If the file is temporarily missing or invalid while being edited, the
+last completed itinerary stays intact. Stop with Ctrl-C. The CLI does not
+fetch live events; update the local catalog yourself from sources you trust.
+Export requires a separate interactive run, never the background watcher.
 
 ## Export a proposed itinerary
 
