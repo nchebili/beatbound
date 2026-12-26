@@ -2,7 +2,7 @@ package radar
 
 import (
 	"fmt"
-	"reflect"
+	"slices"
 )
 
 // DescribeChanges compares completed plans against the refreshed catalog. It
@@ -31,10 +31,13 @@ func DescribeChanges(previous, current Plan, events []Event) []string {
 			}
 			continue
 		}
-		if !reflect.DeepEqual(stop.Event, updated.Event) {
+		if !sameEvent(stop.Event, updated.Event) {
 			changes = append(changes, fmt.Sprintf("Updated %s: event details changed.", updated.Event.Name))
 		}
-		if !reflect.DeepEqual(stop.Inbound, updated.Inbound) {
+		if stop.Score != updated.Score {
+			changes = append(changes, fmt.Sprintf("Updated %s: match points %d → %d.", updated.Event.Name, stop.Score, updated.Score))
+		}
+		if !sameJourney(stop.Inbound, updated.Inbound) {
 			changes = append(changes, fmt.Sprintf("Updated transfer to %s.", updated.Event.Name))
 		}
 	}
@@ -43,7 +46,7 @@ func DescribeChanges(previous, current Plan, events []Event) []string {
 			changes = append(changes, fmt.Sprintf("Added %s (+%d match points).", stop.Event.Name, stop.Score))
 		}
 	}
-	if !reflect.DeepEqual(previous.Return, current.Return) {
+	if !sameJourney(previous.Return, current.Return) {
 		changes = append(changes, "Return journey changed.")
 	}
 	if previous.Score != current.Score || previous.TravelMinutes != current.TravelMinutes {
@@ -53,4 +56,17 @@ func DescribeChanges(previous, current Plan, events []Event) []string {
 		return []string{"No itinerary changes."}
 	}
 	return changes
+}
+
+// Compare times by instant, not their internal time.Location representation.
+// Treat an absent optional list and an empty one as the same metadata.
+func sameEvent(a, b Event) bool {
+	return a.ID == b.ID && a.Name == b.Name && a.City == b.City &&
+		a.Venue == b.Venue && a.Source == b.Source &&
+		a.Start.Equal(b.Start) && a.End.Equal(b.End) &&
+		slices.Equal(a.Genres, b.Genres) && slices.Equal(a.Artists, b.Artists)
+}
+
+func sameJourney(a, b Journey) bool {
+	return a.Minutes == b.Minutes && slices.Equal(a.Legs, b.Legs)
 }
