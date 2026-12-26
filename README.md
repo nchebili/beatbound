@@ -2,9 +2,9 @@
 
 A house music event radar for planning weekends and trips around shows. The idea is to find events that match your taste, then figure out which combination of cities and shows is actually feasible.
 
-This is a work in progress. It uses the [Mecatl](https://github.com/stacklok/mecatl) Go engine to connect event discovery, travel-route tools and a resumable planning session, with human approval before exporting a proposed itinerary.
+It uses the [Mecatl](https://github.com/stacklok/mecatl) Go engine to connect event discovery, travel-route tools and a resumable planning session, with human approval before exporting a proposed itinerary.
 
-The public demo will use fictional events and travel times; no personal itineraries or account credentials are included. It does not book tickets or travel.
+The public demo uses fictional events and travel times; no personal itineraries or account credentials are included. It does not book tickets or travel.
 
 ## Development
 
@@ -13,6 +13,18 @@ Requires Go 1.27.3 or later.
 ```sh
 go test ./...
 ```
+
+## One-command demo
+
+```sh
+bash scripts/demo.sh
+```
+
+The script builds a temporary binary and starts separate processes to test
+Mecatl tool execution, a route refresh after restarting, and export permission.
+It explicitly tests both denial and approval using scripted answers **only**
+for the fictional temporary itinerary. It deletes the test files at the end.
+For a real local trip, use the manual commands below and approve exports yourself.
 
 ## Try the route planner
 
